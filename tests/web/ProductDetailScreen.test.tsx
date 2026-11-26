@@ -65,7 +65,7 @@ describe('product detail', () => {
     await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
     const calls = fetch.mock.calls.filter(([, options]) => options?.method === 'PATCH');
     expect(calls).toHaveLength(3);
-    expect(JSON.parse(String(calls[2][1]?.body))).toEqual({ name: 'Monitor', reference_price: '100', target_type: 'percent', target_value: '25', check_interval_hours: 12 });
+    expect(JSON.parse(String(calls[2][1]?.body))).toEqual({ name: 'Monitor', reference_price: '100', target_type: 'percent', target_value: '25', check_interval_hours: 12, learning_days: 14 });
   });
   it('requires explicit deletion confirmation and supports cancellation', async () => {
     const fetch = mock(); const { onDeleted } = mount(); await screen.findByRole('heading', { name: 'Monitor' });

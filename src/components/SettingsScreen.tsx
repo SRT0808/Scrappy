@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from './ui/button';
+import { selectClass } from './ui/select';
+import { cn } from '../lib/utils';
 import { loadSettings, saveInterval, sendTest, type Settings, type Delivery } from '../lib/settings';
 import { usePwaInstall } from './PwaInstallProvider';
 import { Skeleton } from './ui/skeleton';
 
-type Props = { onBack: () => void; onExpired: (message: string) => void };
+type Props = { onBack?: () => void; onExpired: (message: string) => void };
 const date = (value: string) => new Date(value).toLocaleString('es-PE');
 const types: Record<string, string> = { test: 'Prueba', goal_reached: 'Meta alcanzada', basket_goal_reached: 'Canasta alcanzada', dropped_further: 'Nueva bajada', extraction_failed: 'Error de lectura', suspicious_change: 'Precio sospechoso', heartbeat: 'Latido' };
-export function SettingsScreen({ onBack, onExpired }: Props) {
+export function SettingsScreen({ onExpired }: Props) {
   const pwa = usePwaInstall();
   const [data, setData] = useState<Settings | null>(null);
   const [interval, setInterval] = useState(6);
@@ -54,7 +56,7 @@ export function SettingsScreen({ onBack, onExpired }: Props) {
   const disabled = loading || busy;
   const run = data?.last_run;
   return <section aria-labelledby="settings-title" aria-busy={disabled} className="mx-auto w-full min-w-0 max-w-3xl self-start">
-    <div className="mb-7 flex flex-wrap items-start justify-between gap-4"><div><p className="mb-2 font-mono text-xs text-subtle-foreground">Tu radar de precios</p><h1 id="settings-title" className="text-[28px] leading-tight font-semibold tracking-tight">Ajustes</h1><p className="mt-3 text-sm text-muted-foreground">Configura tus revisiones y comprueba tus avisos.</p></div><Button variant="outline" disabled={busy} onClick={onBack}>Volver a Inicio</Button></div>
+    <div className="mb-7"><div><p className="mb-2 font-mono text-xs text-subtle-foreground">Tu radar de precios</p><h1 id="settings-title" className="text-[28px] leading-tight font-semibold tracking-tight">Ajustes</h1><p className="mt-3 text-sm text-muted-foreground">Configura tus revisiones y comprueba tus avisos.</p></div></div>
     {error && <p role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/8 px-3.5 py-3 text-sm leading-relaxed text-foreground empty:sr-only">{error}</p>}
     <p role="status" className="mb-4 text-sm text-muted-foreground empty:sr-only">{loading ? 'Cargando ajustes…' : busy ? 'Procesando…' : notice}</p>
     <section aria-labelledby="install-title" className="mb-5 rounded-xl border border-border bg-card p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-4"><div><h2 id="install-title" className="text-[17px] font-semibold">Instalación de la app</h2><p className="mt-2 text-sm text-muted-foreground">{pwa.installed ? 'Scrappy ya está instalada en este dispositivo.' : 'Añade Scrappy a tu dispositivo para abrirla desde tu pantalla de inicio.'}</p></div>{!pwa.installed && <Button variant="outline" onClick={() => void pwa.install()} disabled={pwa.busy} aria-expanded={pwa.help} aria-controls="install-help">{pwa.busy ? 'Abriendo instalación…' : 'Instalar Scrappy'}</Button>}</div>
@@ -63,7 +65,7 @@ export function SettingsScreen({ onBack, onExpired }: Props) {
     </section>
     {loading && !data ? <div aria-hidden="true" className="space-y-4"><Skeleton className="h-28 rounded-xl" /><Skeleton className="h-40 rounded-xl" /><Skeleton className="h-40 rounded-xl" /></div> : data && <div className="space-y-5">
       <section aria-labelledby="interval-title" className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 id="interval-title" className="text-[17px] font-semibold">Frecuencia de revisión</h2><p className="mt-2 text-sm text-muted-foreground">Solo cambia el intervalo de los productos que añadas a partir de ahora.</p>
-        <form onSubmit={(event: FormEvent) => { event.preventDefault(); void act('save'); }} className="mt-5 flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end"><label className="min-w-0 flex-1 text-sm" htmlFor="default-interval">Intervalo por defecto<select id="default-interval" value={interval} disabled={disabled} onChange={event => setInterval(Number(event.target.value))} className="mt-2 h-12 w-full rounded-lg border border-input bg-background px-3 outline-none focus-visible:focus-ring">{[3, 6, 12, 24].map(hours => <option key={hours} value={hours}>Cada {hours} horas</option>)}</select></label><Button disabled={disabled || interval === data.default_interval_hours}>Guardar intervalo</Button></form>
+        <form onSubmit={(event: FormEvent) => { event.preventDefault(); void act('save'); }} className="mt-5 flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end"><label className="min-w-0 flex-1 text-sm" htmlFor="default-interval">Intervalo por defecto<select id="default-interval" value={interval} disabled={disabled} onChange={event => setInterval(Number(event.target.value))} className={cn('mt-2', selectClass)}>{[3, 6, 12, 24].map(hours => <option key={hours} value={hours}>Cada {hours} horas</option>)}</select></label><Button variant={interval !== data.default_interval_hours ? 'default' : 'outline'} disabled={disabled || interval === data.default_interval_hours} className="shrink-0 whitespace-nowrap">Guardar intervalo</Button></form>
       </section>
       <section aria-labelledby="channels-title" className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 id="channels-title" className="text-[17px] font-semibold">Canales de notificación</h2><p className="mt-2 text-sm text-muted-foreground">Envía un aviso de prueba a ntfy y a tu correo configurado.</p><Button className="mt-5 h-auto min-h-11 max-w-full whitespace-normal" disabled={disabled} onClick={() => void act('test')}>Enviar notificación de prueba</Button>
         {deliveries.length > 0 && <ul aria-live="polite" className="mt-4 space-y-2 text-sm">{deliveries.map(d => <li key={d.channel} className={d.status === 'failed' || !d.recorded ? 'text-destructive' : 'text-good'}>{d.channel === 'email' ? 'Correo' : 'ntfy'}: {d.status === 'sent' ? 'enviada' : 'falló el envío'}.{!d.recorded && ' No se pudo registrar el intento; evita repetirlo sin comprobar el canal.'}</li>)}</ul>}

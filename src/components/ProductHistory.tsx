@@ -16,7 +16,7 @@ export default function ProductHistory({ detail }: { detail: ProductDetail }) {
         formatter={value => [formatPrice(Number(value), product.currency), 'Precio']} contentStyle={{ background: 'var(--color-elevated)', borderColor: 'var(--color-border-strong)', borderRadius: 10, fontSize: 13, fontVariantNumeric: 'tabular-nums' }} cursor={{ stroke: 'var(--color-border-strong)' }} />
       {product.reference_price !== null && <ReferenceLine y={product.reference_price} stroke="var(--color-subtle-foreground)" strokeDasharray="2 4" ifOverflow="extendDomain" label={{ value: 'Referencia', position: 'insideTopLeft', fill: 'var(--color-subtle-foreground)', fontSize: 11 }} />}
       {target !== null && <ReferenceArea y2={target} fill="var(--color-good)" fillOpacity={0.07} ifOverflow="extendDomain" />}
-      {target !== null && <ReferenceLine y={target} stroke="var(--color-good)" strokeDasharray="5 4" ifOverflow="extendDomain" label={{ value: 'Meta', position: 'insideBottomLeft', fill: 'var(--color-good)', fontSize: 11 }} />}
+      {target !== null && <ReferenceLine y={target} stroke="var(--color-good)" strokeDasharray="5 4" ifOverflow="extendDomain" label={{ value: product.target_type === 'historical_low' ? 'Meta dinámica' : 'Meta', position: 'insideBottomLeft', fill: 'var(--color-good)', fontSize: 11 }} />}
       <Line type="linear" dataKey="price" stroke="var(--color-chart-1)" strokeWidth={2} dot={history.length < 15 ? { r: 2.5, fill: 'var(--color-chart-1)', strokeWidth: 0 } : false} activeDot={{ r: 4 }} isAnimationActive={false} />
     </LineChart>
   </ResponsiveContainer>;

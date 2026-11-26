@@ -3,7 +3,11 @@ import { isProductSummary, type ProductSummary } from '../../lib/home-contract';
 import { isProductDetail, type ProductDetail, type ProductEdit, type HistoryRange } from '../../lib/detail-contract';
 export type { ProductDetail, ProductEdit, HistoryRange } from '../../lib/detail-contract';
 export { productMetrics, type ProductSummary } from '../../lib/home-contract';
-export { money, percentageTarget, productUrl, validConfirmation, type Reading, type Confirmation } from '../../lib/product-contract';
+export {
+  DEFAULT_LEARNING_DAYS, HISTORICAL_MIN_CHECKS, computeHistoricalStats, isHistoricalStats, isLearningDays,
+  learningDaysOptions, money, percentageTarget, productUrl, targetTypes, validConfirmation,
+  type Confirmation, type HistoricalStats, type LearningDays, type Reading, type TargetType,
+} from '../../lib/product-contract';
 
 export class ProductsError extends Error {
   constructor(public status: number, message: string) { super(message); }

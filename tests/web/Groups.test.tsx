@@ -37,6 +37,7 @@ it('selects offer cards directly, blocks navigation during save and masks member
   if(options?.method==='POST'){created=true;return new Promise<Response>(r=>{finish=r;});}
   return json({groups:created?[{...g,id:new URL(url,'http://local').searchParams.get('id')??g.id}]:[]});
  });vi.stubGlobal('fetch',fetch);home();
+ await userEvent.click(await screen.findByRole('button',{name:'Agrupar'}));
  await userEvent.click(await screen.findByRole('button',{name:'Seleccionar Limpiador 200 ml · tienda1.pe'}));
  await userEvent.click(screen.getAllByRole('button',{name:'Ver detalle de Limpiador 200 ml'})[0]);
  await screen.findByRole('heading',{name:'Limpiador 200 ml'});
@@ -53,8 +54,8 @@ it('selects offer cards directly, blocks navigation during save and masks member
  const id=new URL(mutation[0],'http://local').searchParams.get('id')!;
  finish(json({group:{...g,id}}));
  await screen.findByRole('heading',{name:g.name});
- await userEvent.click(screen.getByRole('button',{name:'← Volver a Productos'}));
- await screen.findByRole('button',{name:'Ver tiendas y gráfica'});
+ await userEvent.click(screen.getByRole('button',{name:'Volver a Productos'}));
+ await screen.findByRole('button',{name:/^Ver grupo/});
  expect(screen.queryByRole('button',{name:/Ver detalle de Limpiador/})).not.toBeInTheDocument();
 });
 it('drops selected offers that disappear or require confirmation after refresh',async()=>{
@@ -64,18 +65,20 @@ it('drops selected offers that disappear or require confirmation after refresh',
   if(url==='/api/product-groups')return json({groups:[]});
   return json({products:refreshed?[{...productFixture(2),status:'pending_confirmation'}]:[productFixture(1),productFixture(2)]});
  }));home();
+ await userEvent.click(await screen.findByRole('button',{name:'Agrupar'}));
  await userEvent.click(await screen.findByRole('button',{name:'Seleccionar Limpiador 200 ml · tienda1.pe'}));
  await userEvent.click(screen.getByRole('button',{name:'Seleccionar Limpiador 200 ml · tienda2.pe'}));
  expect(screen.getByText('2 tarjetas seleccionadas')).toBeInTheDocument();
  refreshed=true;
  await userEvent.click(screen.getByRole('button',{name:'Actualizar productos'}));
  await screen.findByText('Por confirmar',{selector:'span'});
- expect(screen.queryByText(/tarjetas? seleccionadas?/)).not.toBeInTheDocument();
+ expect(screen.getByText('0 tarjetas seleccionadas')).toBeInTheDocument();
  expect(screen.queryByRole('button',{name:/Quitar de la selección/})).not.toBeInTheDocument();
 });
 it('dragging offers uses the same confirmation and cancellation makes no mutation',async()=>{
  const fetch=vi.fn(async(url:string,_options?:RequestInit)=>url==='/api/lists'?json({lists:[]}):url==='/api/product-groups'?json({groups:[]}):json({products:[productFixture(1),productFixture(2)]}));
  vi.stubGlobal('fetch',fetch);home();
+ await userEvent.click(await screen.findByRole('button',{name:'Agrupar'}));
  const controls=await screen.findAllByRole('button',{name:/Seleccionar Limpiador 200 ml/});
  const dataTransfer={getData:()=>offerId(1),setData:vi.fn()};
  fireEvent.dragStart(controls[0],{dataTransfer});fireEvent.drop(controls[1].parentElement!.parentElement!,{dataTransfer});
@@ -115,11 +118,11 @@ it('clears the shared goal context when returning to the catalog after separatio
   if(url.startsWith('/api/products/'))return json({detail:{product:{...p,check_interval_hours:3},history:[],reviews:[],statistics:{count:0,min:null,max:null,average:null,discount_change:null}}});
   return json({groups:url.includes('?')?[g]:grouped?[g]:[]});
  }));home();
- await userEvent.click(await screen.findByRole('button',{name:'Ver tiendas y gráfica'}));
+ await userEvent.click(await screen.findByRole('button',{name:/^Ver grupo/}));
  await userEvent.click((await screen.findAllByRole('button',{name:'Ver oferta y gestionar'}))[0]);
  await screen.findByText(/La meta y referencia se gestionan/);
  grouped=false;
- await userEvent.click(screen.getByRole('button',{name:'← Volver a Inicio'}));
+ await userEvent.click(screen.getByRole('button',{name:'Volver a Productos'}));
  const cards=await screen.findAllByRole('button',{name:/Ver detalle de Limpiador/});
  const card=cards.find(button=>button.closest('article')?.textContent?.includes(p.domain));
  expect(card).toBeDefined();

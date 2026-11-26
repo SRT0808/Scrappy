@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { loadDefaultInterval } from '../lib/settings';
 import { ListsError, requestLists, type List } from '../lib/lists';
-import { money, percentageTarget, productUrl, ProductsError, requestReading, validConfirmation, type Reading, type Confirmation } from '../lib/products';
+import { DEFAULT_LEARNING_DAYS, HISTORICAL_MIN_CHECKS, learningDaysOptions, money, percentageTarget, productUrl, ProductsError, requestReading, validConfirmation, type LearningDays, type Reading, type Confirmation, type TargetType } from '../lib/products';
 import { selectClass as baseSelectClass } from './ui/select';
 
 type Props = { repair?: { id: string; name: string; currency: string | null }; lists: List[]; onClose: () => void; onCloseLabel?: string; onSaved: (id: string, listId: string) => void; onExpired: (message: string) => void };
 const selectClass = baseSelectClass;
 const currencies = ['PEN', 'USD', 'EUR', 'GBP', 'CAD', 'AUD', 'CLP', 'COP', 'MXN', 'ARS', 'BRL', 'JPY', 'CHF'];
 
-export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volver a listas', onSaved, onExpired, repair }: Props) {
+export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volver a Productos', onSaved, onExpired, repair }: Props) {
   const [lists, setLists] = useState(initialLists);
   const [url, setUrl] = useState('');
   const [selector, setSelector] = useState('');
@@ -25,8 +26,9 @@ export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volve
   const [reference, setReference] = useState('');
   const [listId, setListId] = useState('');
   const [candidate, setCandidate] = useState<number | null>(null);
-  const [targetType, setTargetType] = useState<'price' | 'percent'>('price');
+  const [targetType, setTargetType] = useState<TargetType>('price');
   const [target, setTarget] = useState('');
+  const [learningDays, setLearningDays] = useState<LearningDays>(DEFAULT_LEARNING_DAYS);
   const [interval, setInterval] = useState(6);
   const [confirmed, setConfirmed] = useState(false);
   const [pollRun, setPollRun] = useState(0);
@@ -48,9 +50,11 @@ export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volve
   const chosenPrice = chosen?.price ?? null;
   const ambiguous = !!result && result.confidence < 0.8 && result.candidates.length > 0;
   const canConfirm = reading?.status === 'ready' && !!chosenPrice && (!ambiguous || candidate !== null);
-  const equivalent = money(reference) && money(target, targetType === 'price') && (targetType === 'price' || Number(target) <= 100)
-    ? targetType === 'price' ? `${((1 - Number(target) / Number(reference)) * 100).toFixed(2)} % de descuento`
-      : `${percentageTarget(reference, target)} ${currency || '—'}` : 'Completa la referencia y la condición.';
+  const equivalent = targetType === 'historical_low'
+    ? `Meta dinámica tras ${learningDays} días y ${HISTORICAL_MIN_CHECKS} lecturas válidas (mínimo histórico y ≥ 5 % bajo la mediana).`
+    : money(reference) && money(target, targetType === 'price') && (targetType === 'price' || Number(target) <= 100)
+      ? targetType === 'price' ? `${((1 - Number(target) / Number(reference)) * 100).toFixed(2)} % de descuento`
+        : `${percentageTarget(reference, target)} ${currency || '—'}` : 'Completa la referencia y la condición.';
 
   useEffect(() => { input.current?.focus(); return () => { active.current?.abort(); }; }, []);
 
@@ -67,6 +71,7 @@ export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volve
       setCandidate(null);
       setConfirmed(false);
       setTarget('');
+      setLearningDays(DEFAULT_LEARNING_DAYS);
       setTimeout(() => resultTitle.current?.focus(), 0);
     }
   }
@@ -158,7 +163,8 @@ export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volve
       void run({ action: 'confirm_repair', candidate_index: candidate, name: chosen.name.trim(), currency, same_product: true }); return;
     }
     const body: Confirmation = { list_id: listId || null, name: name.trim(), currency, candidate_index: candidate,
-      reference_price: reference, target_type: targetType, target_value: target, check_interval_hours: interval };
+      reference_price: reference, target_type: targetType, target_value: targetType === 'historical_low' ? '' : target,
+      ...(targetType === 'historical_low' ? { learning_days: learningDays } : {}), check_interval_hours: interval };
     if (!confirmed || !validConfirmation(body)) {
       setError('Confirma el precio y la moneda, y revisa la referencia y tu meta. La canasta es opcional.'); return;
     }
@@ -177,7 +183,13 @@ export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volve
 
   const locked = busy || waiting;
   return <section aria-labelledby="add-title" className="mx-auto w-full max-w-2xl self-start">
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1.5 font-mono text-xs text-subtle-foreground">Tu próxima oferta</p><h1 id="add-title" className="text-[28px] leading-tight font-semibold tracking-tight">{repair ? 'Reparar enlace' : 'Añadir producto'}</h1></div><Button variant="outline" disabled={busy || pending || (uncertain && !missing)} onClick={onClose}>{onCloseLabel}</Button></div>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <Button variant="ghost" size="sm" className="-ml-3" disabled={busy || pending || (uncertain && !missing)} onClick={onClose}><ArrowLeft aria-hidden="true" />{onCloseLabel}</Button>
+    </div>
+    <div className="mb-6">
+      <p className="mb-1.5 font-mono text-xs text-subtle-foreground">Tu próxima oferta</p>
+      <h1 id="add-title" className="text-[28px] leading-tight font-semibold tracking-tight">{repair ? 'Reparar enlace' : 'Añadir producto'}</h1>
+    </div>
     <p className="mb-6 text-sm text-muted-foreground">1. Leer la tienda · 2. Confirmar el precio · 3. Definir tu meta</p>
     <form onSubmit={event => start(event)} className="space-y-3 rounded-xl border border-border bg-card p-5 sm:p-6">
       <label htmlFor="product-url" className="text-sm font-medium">URL del producto</label>
@@ -201,7 +213,7 @@ export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volve
     {result && <div className="mt-6 space-y-5">
       <section aria-labelledby="reading-title" className="rounded-xl border border-border bg-card p-5 sm:p-6">
         <h2 id="reading-title" ref={resultTitle} tabIndex={-1} className="mb-4 text-[17px] font-semibold">Confirma lo que encontramos</h2>
-        <div className="flex min-w-0 gap-4">{result.image_url && /^https?:\/\//i.test(result.image_url) && <img src={result.image_url} alt="" referrerPolicy="no-referrer" className="size-20 shrink-0 rounded-lg bg-muted object-contain" onError={event => { event.currentTarget.hidden = true; }} />}
+        <div className="flex min-w-0 gap-4">{result.image_url && /^https?:\/\//i.test(result.image_url) && <img src={result.image_url} alt="" referrerPolicy="no-referrer" className="size-20 shrink-0 rounded-lg bg-white/95 object-contain p-1 ring-1 ring-inset ring-black/10" onError={event => { event.currentTarget.hidden = true; }} />}
           <div className="min-w-0"><p className="break-words font-medium">{result.name || 'Producto sin nombre'}</p><p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{chosenPrice ? `${chosenPrice} ${currency || 'Moneda por confirmar'}` : 'Precio sin leer'}</p><details className="mt-2 text-xs text-muted-foreground"><summary className="cursor-pointer py-2">Detalles de la lectura</summary><p>Método: {({ json_ld: 'Datos estructurados', meta_microdata: 'Metadatos', heuristic: 'Precio visible', recipe: 'Selector CSS', adaptive: 'Selector recuperado', none: 'Sin resultado' } as Record<string, string>)[result.method] ?? result.method} · Confianza: {Math.round(result.confidence * 100)} %</p></details></div>
         </div>
         {result.warnings.length > 0 && <ul className="mt-4 space-y-1 text-sm text-muted-foreground">{result.warnings.map((warning, index) => <li key={index} className="break-words">{warning}</li>)}</ul>}
@@ -217,8 +229,8 @@ export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volve
           <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><label htmlFor="product-currency" className="text-sm font-medium">Moneda</label><select id="product-currency" className={selectClass} value={currency} disabled={!!chosen?.currency} onChange={event => { setCurrency(event.target.value); setConfirmed(false); }} required><option value="">Elige la moneda</option>{[...new Set([...currencies, ...(currency ? [currency] : [])])].map(code => <option key={code}>{code}</option>)}</select></div>
           <div className="space-y-2"><label htmlFor="reference-price" className="text-sm font-medium">Precio de referencia</label><Input id="reference-price" inputMode="decimal" value={reference} onChange={event => setReference(event.target.value)} required /><p className="text-xs text-muted-foreground">Precio sin descuento; puedes editarlo.</p></div></div>
           <div className="space-y-2"><label htmlFor="product-list" className="text-sm font-medium">Canasta opcional</label><select id="product-list" className={selectClass} value={listId} onChange={event => setListId(event.target.value)}><option value="">Sin canasta</option>{lists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}</select>{lists.length === 0 && <p className="text-sm text-muted-foreground">Puedes guardar el producto sin canasta.</p>}<Button type="button" variant="outline" onClick={() => void refreshLists()}>Actualizar listas disponibles</Button></div>
-          <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><label htmlFor="target-type" className="text-sm font-medium">Condición</label><select id="target-type" className={selectClass} value={targetType} onChange={event => { setTargetType(event.target.value as 'price' | 'percent'); setTarget(''); }}><option value="price">Precio objetivo</option><option value="percent">Porcentaje de descuento</option></select></div><div className="space-y-2"><label htmlFor="target-value" className="text-sm font-medium">{targetType === 'price' ? 'Precio objetivo' : 'Descuento (%)'}</label><Input id="target-value" inputMode="decimal" value={target} onChange={event => setTarget(event.target.value)} required /></div></div>
-          <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">Equivalente: {equivalent}</p>
+          <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><label htmlFor="target-type" className="text-sm font-medium">Condición</label><select id="target-type" className={selectClass} value={targetType} onChange={event => { setTargetType(event.target.value as TargetType); setTarget(''); }}><option value="price">Precio objetivo</option><option value="percent">Porcentaje de descuento</option><option value="historical_low">Mínimo histórico</option></select></div>{targetType === 'historical_low' ? <div className="space-y-2"><label htmlFor="learning-days" className="text-sm font-medium">Ventana de aprendizaje</label><select id="learning-days" className={selectClass} value={learningDays} onChange={event => setLearningDays(Number(event.target.value) as LearningDays)}>{learningDaysOptions.map(days => <option key={days} value={days}>{days} días</option>)}</select></div> : <div className="space-y-2"><label htmlFor="target-value" className="text-sm font-medium">{targetType === 'price' ? 'Precio objetivo' : 'Descuento (%)'}</label><Input id="target-value" inputMode="decimal" value={target} onChange={event => setTarget(event.target.value)} required /></div>}</div>
+          <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">{targetType === 'historical_low' ? equivalent : `Equivalente: ${equivalent}`}</p>
           <div className="space-y-2"><label htmlFor="check-interval" className="text-sm font-medium">Intervalo de revisión</label><select id="check-interval" className={selectClass} value={interval} onChange={event => setInterval(Number(event.target.value))}>{[3, 6, 12, 24].map(hours => <option key={hours} value={hours}>Cada {hours} horas</option>)}</select></div>
           </>}
           {repair && <p className="text-sm text-muted-foreground">Artículo leído: {chosen?.name || 'Sin nombre'} · {chosen?.currency || 'Sin moneda'}. Original: {repair.name} · {repair.currency}. Se conservan ID, metas, historial y membresías. Si es otro artículo, añádelo como producto nuevo.</p>}

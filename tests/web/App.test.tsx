@@ -19,7 +19,7 @@ function mockRequests(...responses: (Response | Error)[]) {
     if (value instanceof Response) fetch.mockResolvedValueOnce(value);
     else fetch.mockRejectedValueOnce(value);
   }
-  vi.stubGlobal('fetch', (url: string, options: RequestInit) => url === '/api/lists' ? Promise.resolve(new Response(JSON.stringify({ lists: [] }))) : url === '/api/products' ? Promise.resolve(new Response(JSON.stringify({ products: [] }))) : fetch(url, options));
+  vi.stubGlobal('fetch', (url: string, options: RequestInit) => url === '/api/lists' ? Promise.resolve(new Response(JSON.stringify({ lists: [] }))) : url === '/api/products' ? Promise.resolve(new Response(JSON.stringify({ products: [] }))) : url === '/api/product-groups' ? Promise.resolve(new Response(JSON.stringify({ groups: [] }))) : fetch(url, options));
   return fetch;
 }
 

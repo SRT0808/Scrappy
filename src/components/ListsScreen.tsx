@@ -88,13 +88,12 @@ export function ListsScreen({ onExpired, onLogout, sessionBusy, sessionError, on
       <div><p className="mb-2 font-mono text-xs text-subtle-foreground">Tu radar de precios</p><h1 id="lists-title" className="text-[28px] leading-tight font-semibold tracking-tight">Tus canastas</h1><p className="mt-3 text-sm text-muted-foreground">Organiza tus compras y compara opciones.</p></div>
       {showLogout && <Button variant="outline" disabled={locked} onClick={onLogout}>{sessionBusy ? 'Cerrando sesión…' : 'Cerrar sesión'}</Button>}
     </div>
-    {onHome && <div className="mb-6"><Button variant="outline" disabled={locked} onClick={onHome}>Volver a Inicio</Button></div>}
-    <details open={editing !== null || (loaded && lists.length === 0)} className="mb-6 max-w-3xl rounded-xl border border-border bg-card p-4"><summary className="cursor-pointer py-2 font-medium">{editing ? 'Renombrar canasta' : lists.length ? 'Crear otra canasta' : 'Crear mi primera canasta'}</summary><form onSubmit={save} className="mb-6 rounded-xl border border-border bg-card p-5 sm:p-6">
+    <details open={editing !== null || (loaded && lists.length === 0)} className="mb-6 max-w-3xl rounded-xl border border-border bg-card p-4 sm:px-5"><summary className="cursor-pointer py-1.5 font-medium">{editing ? 'Renombrar canasta' : lists.length ? 'Crear otra canasta' : 'Crear mi primera canasta'}</summary><form onSubmit={save} className="mt-3 border-t border-border pt-4">
       <label htmlFor="list-name" className="text-sm font-medium">{editing ? 'Nuevo nombre' : 'Nombre de la nueva canasta'}</label>
       <div className="mt-3 flex flex-col gap-3 sm:flex-row">
         <Input ref={field} id="list-name" value={name} disabled={mutationLocked || !loaded} onChange={event => setName(event.target.value)} placeholder="Por ejemplo, Tecnología" aria-describedby="list-name-help" />
-        <Button type="submit" disabled={mutationLocked || !loaded}>{editing ? 'Guardar nombre' : 'Crear canasta'}</Button>
-        {editing && <Button variant="outline" type="button" disabled={locked} onClick={() => { setEditing(null); setName(''); field.current?.focus(); }}>Cancelar</Button>}
+        <Button type="submit" className="shrink-0 whitespace-nowrap" disabled={mutationLocked || !loaded}>{editing ? 'Guardar nombre' : 'Crear canasta'}</Button>
+        {editing && <Button variant="outline" type="button" className="shrink-0 whitespace-nowrap" disabled={locked} onClick={() => { setEditing(null); setName(''); field.current?.focus(); }}>Cancelar</Button>}
       </div>
       <p id="list-name-help" className="mt-3 text-xs text-muted-foreground">Entre 1 y 100 caracteres.</p>
     </form></details>

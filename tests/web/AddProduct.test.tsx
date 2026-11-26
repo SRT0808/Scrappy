@@ -89,7 +89,7 @@ describe('add product', () => {
     const save = screen.getByRole('button', { name: 'Guardar producto' });
     fireEvent.submit(save.closest('form')!); fireEvent.submit(save.closest('form')!);
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('button', { name: 'Volver a listas' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Volver a Productos' })).toBeDisabled();
     await act(async () => reject(new TypeError('network')));
     expect(await screen.findByRole('alert')).toHaveTextContent('Consulta la lectura');
     expect(save).toBeDisabled();
@@ -143,7 +143,7 @@ describe('add product', () => {
       await act(async () => vi.advanceTimersByTimeAsync(790_000));
       expect(screen.getByText(/Tiempo transcurrido: 13 min/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Cambiar URL' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: 'Volver a listas' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Volver a Productos' })).toBeDisabled();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       status = 'reading';
       await act(async () => vi.advanceTimersByTimeAsync(10_000));
@@ -211,11 +211,11 @@ describe('add product', () => {
   });
 
   it('returns to access when the session expires during the reading', async () => {
-    mock(json({ authenticated: true }), json({ lists: [list] }), json({ products: [] }), json({}, 401));
+    mock(json({ authenticated: true }), json({ lists: [list] }), json({ products: [] }), json({ groups: [] }), json({}, 401));
     render(<App />);
     await screen.findByRole('heading', { name: 'Productos' });
     await userEvent.click(screen.getByRole('button', { name: 'Menú' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Añadir producto' }));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Añadir producto' })[0]);
     fireEvent.change(screen.getByLabelText('URL del producto'), { target: { value: row.url } });
     await userEvent.click(screen.getByRole('button', { name: 'Leer producto' }));
     expect(await screen.findByLabelText('Clave de acceso')).toHaveValue('');

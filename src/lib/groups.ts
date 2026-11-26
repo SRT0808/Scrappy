@@ -1,6 +1,7 @@
 import { isProductGroup, type ProductGroup } from '../../lib/group-contract';
 import { ProductsError } from './products';
 export * from '../../lib/group-contract';
+export { DEFAULT_LEARNING_DAYS, HISTORICAL_MIN_CHECKS, learningDaysOptions, targetTypes } from '../../lib/product-contract';
 export async function groupRequest(id?: string, mutation?: {action:string;version?:number;data:object}, signal?:AbortSignal) {
  let response: Response;
  try {
