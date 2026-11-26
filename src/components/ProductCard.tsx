@@ -81,7 +81,7 @@ export function ProductCard({ product, onDetail, selection }: { product: Product
           )}
           {remaining !== null && <p className="text-xs text-muted-foreground tabular-nums">Faltan {formatPrice(remaining, product.currency)} para tu meta</p>}
         </div>
-        {product.history.length > 1 ? <div role="img" aria-label={`Evolución del precio de ${title}: de ${formatPrice(product.history[0].price, product.currency)} a ${formatPrice(product.history[product.history.length - 1].price, product.currency)}`} className="h-8 w-20 shrink-0">
+        {product.history.length > 1 ? <div role="img" aria-label={`Evolución del precio de ${title}: de ${formatPrice(product.history[0].price, product.currency)} a ${formatPrice(product.history[product.history.length - 1].price, product.currency)}`} className="h-10 w-24 shrink-0 overflow-hidden rounded-lg border border-border/70 bg-background/60 px-1 py-0.5">
           <Suspense fallback={<div className="h-full rounded bg-elevated motion-safe:animate-pulse" />}><ProductSparkline history={product.history} /></Suspense>
         </div> : <p className="w-24 shrink-0 text-right text-[11px] leading-tight text-subtle-foreground">{product.history.length ? 'La tendencia aparecerá tras otra lectura.' : 'Todavía no hay historial.'}</p>}
       </div>
