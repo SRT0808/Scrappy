@@ -25,8 +25,8 @@ export default productsHandler(['GET','POST'], async (req,res) => {
   json(res,400,{error:'Revisa los datos del grupo.'}); return;
  }
  const allowed: Record<string,string[]> = {
-  create:['name','reference_price','target_type','target_value','image_product_id','same_product','product_ids'],
-  edit:['name','reference_price','target_type','target_value','image_product_id'],
+  create:['name','reference_price','target_type','target_value','learning_days','image_product_id','same_product','product_ids'],
+  edit:['name','reference_price','target_type','target_value','learning_days','image_product_id'],
   add:['product_id','same_product'],remove:['product_id'],dissolve:[],pause:['paused'],
  };
  let valid = Object.keys(data).every(k => allowed[String(action)].includes(k));

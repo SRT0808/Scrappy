@@ -1,8 +1,11 @@
 import { json, withSession } from '../../lib/server/auth.js';
-import { uuidPattern } from '../../lib/product-contract.js';
+import {
+  DEFAULT_LEARNING_DAYS, computeHistoricalStats, isHistoricalStats, isLearningDays, uuidPattern,
+  type LearningDays,
+} from '../../lib/product-contract.js';
 import { isProductSummary, safeWebUrl, type ProductSummary } from '../../lib/home-contract.js';
 
-const fields = 'id,url,domain,name,image_url,currency,reference_price,target_type,target_price,target_percent,last_price,status,last_checked_at,last_success_at,created_at';
+const fields = 'id,url,domain,name,image_url,currency,reference_price,target_type,target_price,target_percent,learning_days,last_price,status,last_checked_at,last_success_at,created_at';
 const numericFields = ['reference_price', 'target_price', 'target_percent', 'last_price'] as const;
 
 export function normalize(value: unknown): ProductSummary {
@@ -13,12 +16,19 @@ export function normalize(value: unknown): ProductSummary {
   for (const key of numericFields) {
     row[key] = typeof raw[key] === 'string' && /^\d+(\.\d+)?$/.test(raw[key]) ? Number(raw[key]) : raw[key];
   }
+  row.learning_days = raw.learning_days === undefined ? DEFAULT_LEARNING_DAYS : raw.learning_days;
   row.image_url = safeWebUrl(raw.image_url);
   if (!Array.isArray(raw.price_checks)) throw new Error('Invalid history');
   row.history = raw.price_checks.filter(point => point.currency === raw.currency).map(point => ({
     checked_at: point.checked_at, price: typeof point.price === 'string' && /^\d+(\.\d+)?$/.test(point.price) ? Number(point.price) : point.price,
     currency: point.currency,
   })).sort((a, b) => Date.parse(a.checked_at) - Date.parse(b.checked_at));
+  if (raw.product_historical !== undefined && raw.product_historical !== null) {
+    if (!isHistoricalStats(raw.product_historical)) throw new Error('Invalid historical stats');
+    row.historical = raw.product_historical;
+  } else if (isLearningDays(row.learning_days)) {
+    row.historical = computeHistoricalStats(row.history as { checked_at: string; price: number }[], row.learning_days as LearningDays);
+  }
   if (!isProductSummary(row)) throw new Error('Invalid product summary');
   return row;
 }
@@ -40,7 +50,7 @@ export default withSession(async (req, res) => {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key || new URL(base).protocol !== 'https:') throw new Error('Missing database configuration');
   const url = new URL('/rest/v1/products', base);
-  url.search = new URLSearchParams({ select: `${fields},price_checks(checked_at,price,currency)${listId ? ',basket_items!inner(list_id)' : ''}`,
+  url.search = new URLSearchParams({ select: `${fields},product_historical,price_checks(checked_at,price,currency)${listId ? ',basket_items!inner(list_id)' : ''}`,
     ...(listId ? { 'basket_items.list_id': `eq.${listId}` } : {}), order: 'created_at.desc,id.asc',
     'price_checks.ok': 'eq.true', 'price_checks.price': 'not.is.null',
     'price_checks.order': 'checked_at.desc,id.desc', 'price_checks.limit': '20',

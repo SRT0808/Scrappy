@@ -1,21 +1,32 @@
 import { isProductSummary, type PricePoint, type ProductSummary } from './home-contract.js';
-import { intervals, money, uuidPattern } from './product-contract.js';
+import { intervals, isLearningDays, money, uuidPattern, type LearningDays, type TargetType } from './product-contract.js';
 
 export const historyRanges = ['7', '30', '90', 'all'] as const;
 export type HistoryRange = typeof historyRanges[number];
 export type Review = { id: string; checked_at: string; ok: boolean; price: number | null; currency: string | null; method: string | null; error_code: string | null };
-export type ProductEdit = { name: string; reference_price: string; target_type: 'price' | 'percent'; target_value: string; check_interval_hours: number };
+export type ProductEdit = {
+  name: string; reference_price: string; target_type: TargetType; target_value?: string | null;
+  check_interval_hours: number; learning_days?: LearningDays;
+};
 export type Statistics = { count: number; min: number | null; max: number | null; average: number | null; discount_change: number | null };
 export type ProductDetail = { product: ProductSummary & { check_interval_hours: number }; history: PricePoint[]; reviews: Review[]; statistics: Statistics };
+
+const editRequiredKeys = ['check_interval_hours', 'name', 'reference_price', 'target_type'];
+const editAllowedKeys = new Set([...editRequiredKeys, 'target_value', 'learning_days']);
 
 export function validProductEdit(value: unknown): value is ProductEdit {
   if (!value || typeof value !== 'object') return false;
   const b = value as ProductEdit;
-  return Object.keys(b).sort().join(',') === 'check_interval_hours,name,reference_price,target_type,target_value'
+  const keys = Object.keys(b);
+  return keys.every(k => editAllowedKeys.has(k))
+    && editRequiredKeys.every(k => k in b)
     && typeof b.name === 'string' && !!b.name.trim() && [...b.name.trim()].length <= 300
     && money(b.reference_price)
-    && intervals.includes(b.check_interval_hours) && (b.target_type === 'price' ? money(b.target_value, true)
-      : b.target_type === 'percent' && money(b.target_value) && Number(b.target_value) <= 100);
+    && intervals.includes(b.check_interval_hours)
+    && (b.learning_days === undefined || isLearningDays(b.learning_days))
+    && (b.target_type === 'price' ? money(b.target_value, true)
+      : b.target_type === 'percent' ? (money(b.target_value) && Number(b.target_value) <= 100)
+      : b.target_type === 'historical_low' && (b.target_value === undefined || b.target_value === null || b.target_value === '' || money(b.target_value, true)));
 }
 
 export function historicalStatistics(history: PricePoint[], reference: number | null): Statistics {

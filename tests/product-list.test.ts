@@ -104,3 +104,13 @@ test('membership filtering uses basket lines rather than the removed products co
  assert.equal(calls[0].searchParams.get('basket_items.list_id'),`eq.${id}`);
  assert.ok(calls[0].searchParams.get('select')!.includes('basket_items!inner'));
 });
+
+test('normalizes historical_low products with server-computed product_historical stats', async () => {
+ const historical = { learning_days: 30, valid_checks: 15, days_elapsed: 32, mature: true, historical_min: 85, historical_median: 100, effective_target: 85 };
+ database([{ ...product, target_type: 'historical_low', target_price: null, target_percent: null, learning_days: 30, product_historical: historical }]);
+ const result = await invoke(request());
+ assert.equal(result.status, 200);
+ assert.equal(result.body.products[0].target_type, 'historical_low');
+ assert.equal(result.body.products[0].learning_days, 30);
+ assert.deepEqual(result.body.products[0].historical, historical);
+});

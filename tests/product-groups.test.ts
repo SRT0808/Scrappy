@@ -16,7 +16,7 @@ async function invoke(method='GET',body?:unknown,query='',headers:Record<string,
  await handler(req,res);return {status:res.statusCode,body:JSON.parse(text)};
 }
 test('amount and percentage mode preserve the chosen input when reference changes',()=>{
- assert.ok(validGroupEdit(edit));assert.ok(Math.abs(groupEditTarget(edit)-41.94)<0.000001);
+ assert.ok(validGroupEdit(edit));assert.ok(Math.abs(groupEditTarget(edit)!-41.94)<0.000001);
  assert.equal(groupEditTarget({...edit,reference_price:'70'}),42);
  assert.equal(groupEditTarget({...edit,target_type:'price',target_value:'40',reference_price:'70'}),40);
  assert.equal(validGroupEdit({...edit,target_value:'101'}),false);
@@ -51,4 +51,24 @@ test('valid membership mutation forwards the version and explicit identity to on
  assert.equal(calls,1);
  globalThis.fetch=async()=>Response.json({code:'40001'},{status:409});
  assert.equal((await invoke('POST',{action:'pause',version:1,data:{paused:true}},'?id='+id)).status,409);
+});
+
+test('supports historical_low mode on product groups with learning_days and nullable target',async()=>{
+ const hEdit={name:'Cleanser',reference_price:'69.90',target_type:'historical_low' as const,target_value:'',learning_days:30 as const,image_product_id:id};
+ assert.ok(validGroupEdit(hEdit));
+ assert.equal(groupEditTarget(hEdit),null);
+ assert.equal(validGroupEdit({...hEdit,learning_days:15 as unknown as 14}),false);
+ const base=groupFixture();
+ const learningGroup={...base,target_type:'historical_low' as const,target_value:null,target:null,learning_days:30 as const,
+  historical:{learning_days:30 as const,valid_checks:4,days_elapsed:5,mature:false,historical_min:40,historical_median:45,effective_target:null}};
+ globalThis.fetch=async(_url,options)=>{
+  const payload=JSON.parse(String(options?.body));
+  assert.equal(payload.p_body.target_type,'historical_low');
+  assert.equal(payload.p_body.learning_days,30);
+  return Response.json(learningGroup);
+ };
+ const res=await invoke('POST',{action:'edit',version:1,data:hEdit},'?id='+id);
+ assert.equal(res.status,200);
+ assert.equal(res.body.group.target,null);
+ assert.equal(res.body.group.historical.mature,false);
 });

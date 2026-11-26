@@ -1,11 +1,11 @@
 import { json, type Handler } from '../../lib/server/auth.js';
 import { ProductError, productsHandler } from '../../lib/server/products.js';
-import { intervals, percentageTarget } from '../../lib/product-contract.js';
+import { DEFAULT_LEARNING_DAYS, computeHistoricalStats, intervals, percentageTarget } from '../../lib/product-contract.js';
 import { readDynamicRoute } from '../../lib/server/dynamic-route.js';
 import { historicalStatistics, historyRanges, isReview, validProductEdit, type Review } from '../../lib/detail-contract.js';
 import { normalize } from './index.js';
 
-const fields = 'id,url,domain,name,image_url,currency,reference_price,target_type,target_price,target_percent,last_price,status,last_checked_at,last_success_at,created_at,check_interval_hours';
+const fields = 'id,url,domain,name,image_url,currency,reference_price,target_type,target_price,target_percent,learning_days,last_price,status,last_checked_at,last_success_at,created_at,check_interval_hours';
 const checkFields = 'id,checked_at,ok,price,currency,method,error_code';
 
 async function storage(table: string, params: Record<string, string>, method = 'GET', body?: unknown) {
@@ -59,9 +59,16 @@ export function createProductHandler(dispatch: (id: string) => Promise<void> = d
         && ['active', 'paused'].includes(String((b as { status: string }).status))) {
         update = { status: (b as { status: string }).status };
       } else if (validProductEdit(b)) {
-        update = { name: b.name.trim(), reference_price: b.reference_price, target_type: b.target_type,
-          target_price: b.target_type === 'price' ? b.target_value : percentageTarget(b.reference_price, b.target_value),
-          target_percent: b.target_type === 'percent' ? b.target_value : null, check_interval_hours: b.check_interval_hours };
+        update = {
+          name: b.name.trim(), reference_price: b.reference_price, target_type: b.target_type,
+          target_price: b.target_type === 'price' ? b.target_value
+            : b.target_type === 'percent' ? percentageTarget(b.reference_price, b.target_value!)
+            : null,
+          target_percent: b.target_type === 'percent' ? b.target_value : null,
+          check_interval_hours: b.check_interval_hours,
+          ...(b.learning_days !== undefined ? { learning_days: b.learning_days }
+            : b.target_type === 'historical_low' ? { learning_days: DEFAULT_LEARNING_DAYS } : {}),
+        };
       } else { json(res, 400, { error: 'Revisa el nombre, lista, referencia, meta e intervalo.' }); return; }
       // Preserve alert delivery state and scraper timestamps. Never activate unconfirmed products.
       const result = await storage('products', { id: `eq.${id}`, status: 'neq.pending_confirmation', select: 'id' }, 'PATCH', update);
@@ -104,6 +111,7 @@ export function createProductHandler(dispatch: (id: string) => Promise<void> = d
     const history = reviews.filter(r => r.ok && r.price !== null && r.currency === product.currency)
       .map(r => ({ checked_at: r.checked_at, price: r.price!, currency: r.currency! }));
     product.history = history.slice(-20);
+    product.historical = computeHistoricalStats(history, product.learning_days ?? DEFAULT_LEARNING_DAYS);
     const cutoff = range === 'all' ? -Infinity : Date.now() - Number(range) * 86400000;
     json(res, 200, { detail: { product, history: history.filter(p => Date.parse(p.checked_at) >= cutoff),
       statistics: historicalStatistics(history, product.reference_price), reviews: reviews.slice(-20).reverse() } });

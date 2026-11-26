@@ -3,7 +3,7 @@ import { afterEach, test } from 'node:test';
 import type { ServerResponse } from 'node:http';
 import handler, { createReadingsHandler } from '../api/products/readings.js';
 import { COOKIE_NAME, createSession, type ApiRequest } from '../lib/server/auth.js';
-import { percentageTarget, productUrl, validConfirmation } from '../lib/product-contract.js';
+import { computeHistoricalStats, percentageTarget, productUrl, validConfirmation } from '../lib/product-contract.js';
 
 process.env.ACCESS_KEY = 'test-key';
 process.env.SESSION_SECRET = 'test-secret-with-at-least-32-bytes';
@@ -175,4 +175,50 @@ test('rejects malformed successful readings and missing records', async () => {
     mock(json([data])); assert.equal((await invoke(request('GET'))).status, 503);
   }
   mock(json([])); assert.equal((await invoke(request('GET'))).status, 404);
+});
+
+test('supports historical_low confirmation with valid learning_days and computes historical stats accurately', async () => {
+  assert.ok(validConfirmation({ ...confirmation, target_type: 'historical_low', target_value: '', learning_days: 30 }));
+  assert.ok(validConfirmation({ ...confirmation, target_type: 'historical_low', target_value: null, learning_days: 7 }));
+  assert.ok(validConfirmation({ ...confirmation, target_type: 'historical_low', target_value: undefined, learning_days: 60 }));
+  assert.ok(!validConfirmation({ ...confirmation, target_type: 'historical_low', learning_days: 15 as unknown as 14 }));
+  const confirmed = { ...row, status: 'confirmed', result, product_id: id };
+  const calls = mock(json(confirmed));
+  const res = await invoke(request('POST', { action: 'confirm', ...confirmation, target_type: 'historical_low', target_value: '', learning_days: 30 }));
+  assert.equal(res.status, 200);
+  assert.equal(calls[0].body.p_confirmation.target_type, 'historical_low');
+  assert.equal(calls[0].body.p_confirmation.learning_days, 30);
+
+  const now = Date.parse('2026-10-25T12:00:00Z');
+  assert.deepEqual(computeHistoricalStats([], 14, now), {
+    learning_days: 14, valid_checks: 0, days_elapsed: 0, mature: false,
+    historical_min: null, historical_median: null, effective_target: null,
+  });
+  const learningFew = Array.from({ length: 9 }, (_, i) => ({
+    checked_at: new Date(now - (20 - i) * 86_400_000).toISOString(), price: 100,
+  }));
+  const fewStats = computeHistoricalStats(learningFew, 14, now);
+  assert.equal(fewStats.mature, false);
+  assert.equal(fewStats.effective_target, null);
+  assert.equal(fewStats.valid_checks, 9);
+  assert.equal(fewStats.days_elapsed, 20);
+
+  const learningShort = Array.from({ length: 12 }, (_, i) => ({
+    checked_at: new Date(now - (10 - Math.floor(i / 2)) * 86_400_000).toISOString(), price: 100,
+  }));
+  assert.equal(computeHistoricalStats(learningShort, 14, now).mature, false);
+
+  const matureStable = Array.from({ length: 10 }, (_, i) => ({
+    checked_at: new Date(now - (14 - i) * 86_400_000).toISOString(), price: 100,
+  }));
+  assert.deepEqual(computeHistoricalStats(matureStable, 14, now), {
+    learning_days: 14, valid_checks: 10, days_elapsed: 14, mature: true,
+    historical_min: 100, historical_median: 100, effective_target: 95,
+  });
+
+  const matureWithLow = [...matureStable.slice(0, 9), { checked_at: new Date(now - 86_400_000).toISOString(), price: 80 }];
+  assert.deepEqual(computeHistoricalStats(matureWithLow, 14, now), {
+    learning_days: 14, valid_checks: 10, days_elapsed: 14, mature: true,
+    historical_min: 80, historical_median: 100, effective_target: 80,
+  });
 });

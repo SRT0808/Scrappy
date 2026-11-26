@@ -1,12 +1,17 @@
-import { uuidPattern } from './product-contract.js';
+import {
+  isHistoricalStats, isLearningDays, targetTypes, uuidPattern,
+  type HistoricalStats, type LearningDays, type TargetType,
+} from './product-contract.js';
 
 export type PricePoint = { checked_at: string; price: number; currency: string };
 export type ProductSummary = {
   id: string; list_id: string | null; url: string; domain: string; name: string | null; image_url: string | null;
-  currency: string | null; reference_price: number | null; target_type: 'price' | 'percent' | null;
-  target_price: number | null; target_percent: number | null; last_price: number | null;
+  currency: string | null; reference_price: number | null; target_type: TargetType | null;
+  target_price: number | null; target_percent: number | null; learning_days?: LearningDays;
+  last_price: number | null;
   status: 'pending_confirmation' | 'active' | 'paused' | 'error';
   last_checked_at: string | null; last_success_at: string | null; created_at: string; history: PricePoint[];
+  historical?: HistoricalStats;
 };
 
 export function safeWebUrl(value: unknown): string | null {
@@ -30,8 +35,10 @@ export function isProductSummary(value: unknown): value is ProductSummary {
     && (row.name === null || typeof row.name === 'string') && (row.image_url === null || !!safeWebUrl(row.image_url))
     && (row.currency === null || currency(row.currency))
     && [row.reference_price, row.target_price, row.last_price].every(amount)
-    && (row.target_type === null || ['price', 'percent'].includes(row.target_type))
+    && (row.target_type === null || (targetTypes as readonly string[]).includes(row.target_type))
     && (row.target_percent === null || (typeof row.target_percent === 'number' && row.target_percent > 0 && row.target_percent <= 100))
+    && (row.learning_days === undefined || isLearningDays(row.learning_days))
+    && (row.historical === undefined || isHistoricalStats(row.historical))
     && ['pending_confirmation', 'active', 'paused', 'error'].includes(row.status)
     && nullableDate(row.last_checked_at) && nullableDate(row.last_success_at) && date(row.created_at)
     && Array.isArray(row.history) && row.history.length <= 20 && row.history.every(point => point && date(point.checked_at)
@@ -41,10 +48,15 @@ export function isProductSummary(value: unknown): value is ProductSummary {
 export function productMetrics(product: ProductSummary) {
   const reference = product.reference_price;
   const current = product.last_price;
-  // Preserve fractional cents for percentage goals, matching the alert engine.
-  const goalCents = product.target_type === 'percent' && reference !== null && product.target_percent !== null
-    ? Math.round(reference * 100) * (10000 - Math.round(product.target_percent * 100)) / 10000
-    : product.target_type === 'price' && product.target_price !== null ? Math.round(product.target_price * 100) : null;
+  let goalCents: number | null = null;
+  if (product.target_type === 'percent' && reference !== null && product.target_percent !== null) {
+    // Preserve fractional cents for percentage goals, matching the alert engine.
+    goalCents = Math.round(reference * 100) * (10000 - Math.round(product.target_percent * 100)) / 10000;
+  } else if (product.target_type === 'price' && product.target_price !== null) {
+    goalCents = Math.round(product.target_price * 100);
+  } else if (product.target_type === 'historical_low' && product.historical?.mature && product.historical.effective_target !== null) {
+    goalCents = Math.round(product.historical.effective_target * 100);
+  }
   const target = goalCents === null ? null : goalCents / 100;
   const reached = current !== null && goalCents !== null && Math.round(current * 100) <= goalCents;
   const progress = current === null || reference === null || target === null ? null : reached ? 100

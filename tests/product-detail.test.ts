@@ -3,6 +3,7 @@ import { afterEach, test } from 'node:test';
 import type { ServerResponse } from 'node:http';
 import { createProductHandler, dispatchProduct } from '../api/products/[id].js';
 import { historicalStatistics } from '../lib/detail-contract.js';
+import { productMetrics } from '../lib/home-contract.js';
 import { COOKIE_NAME, createSession, type ApiRequest } from '../lib/server/auth.js';
 
 process.env.ACCESS_KEY = 'test-key';
@@ -133,4 +134,30 @@ test('production manual review uses the existing workflow on main without exposi
     return new Response(null, { status: 204 });
   };
   try { await dispatchProduct(id); } finally { delete process.env.GITHUB_TOKEN; delete process.env.GITHUB_REPO; }
+});
+
+test('edits historical_low mode with learning_days and computes detail historical metrics', async () => {
+  const calls = mock();
+  const edit = { name: 'Monitor', reference_price: '120.00', target_type: 'historical_low', target_value: '', check_interval_hours: 6, learning_days: 30 };
+  assert.equal((await invoke(request('PATCH', edit))).status, 200);
+  const update = JSON.parse(String(calls[0].options?.body)).p_changes;
+  assert.deepEqual(update, {
+    name: 'Monitor', reference_price: '120.00', target_type: 'historical_low',
+    target_price: null, target_percent: null, check_interval_hours: 6, learning_days: 30,
+  });
+  assert.equal((await invoke(request('PATCH', { ...edit, learning_days: 10 }))).status, 400);
+
+  const checks = Array.from({ length: 12 }, (_, i) => check(i + 1, i === 11 ? 80 : 100, 20 - i));
+  mock(checks, { ...product, target_type: 'historical_low', target_price: null, target_percent: null, learning_days: 14, last_price: '80.00' });
+  const detailRes = await invoke(request('GET', undefined, 'range=all'));
+  assert.equal(detailRes.status, 200);
+  const p = detailRes.body.detail.product;
+  assert.equal(p.historical.mature, true);
+  assert.equal(p.historical.historical_min, 80);
+  assert.equal(p.historical.historical_median, 100);
+  assert.equal(p.historical.effective_target, 80);
+  assert.deepEqual(productMetrics(p), { target: 80, reached: true, progress: 100, variation: -20 });
+  assert.deepEqual(productMetrics({ ...p, historical: { ...p.historical, mature: false, effective_target: null } }), {
+    target: null, reached: false, progress: null, variation: -20,
+  });
 });
