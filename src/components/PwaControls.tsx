@@ -31,7 +31,7 @@ export function PwaControls() {
 
   return (
     <aside aria-label="Aplicación" className="w-full px-5 text-sm">
-      <div className="mx-auto w-full max-w-6xl space-y-3">
+      <div className="w-full space-y-3">
         {!online && <p role="status" className="rounded-xl border border-border bg-card p-3 text-muted-foreground">Sin conexión. Necesitas internet para consultar precios o guardar cambios.</p>}
         {needRefresh && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
           <p role="status" className="min-w-0 flex-1 basis-full sm:basis-0">Hay una nueva versión. Guarda tus cambios antes de actualizar.</p>

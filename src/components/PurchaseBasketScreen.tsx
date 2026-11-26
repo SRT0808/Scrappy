@@ -103,7 +103,7 @@ export function PurchaseBasketScreen({ id, name = 'Tu canasta', onDirtyChange, o
       {showActivation && <div id="purchase-activation"><PurchaseActivation key={id} id={id} onDirtyChange={setActivationDirty} onBusyChange={setActivationBusy} onExpired={onExpired} onActivated={() => void consult()} /></div>}
     </section>
   </BasketDetailScreen>;
-  return <>{addProductForm}<section hidden={addingProduct} aria-busy={busy} className="mx-auto w-full min-w-0 max-w-7xl space-y-5">
+  return <>{addProductForm}<section hidden={addingProduct} aria-busy={busy} className="w-full min-w-0 space-y-5">
     <Button variant="ghost" size="sm" className="-ml-3" disabled={busy} onClick={onBack}>← Volver a Canastas</Button>
     <div><h1 className="text-[28px] leading-tight font-semibold tracking-tight">{name}</h1><p className="mt-2 text-sm text-muted-foreground">Tu compra y las opciones para cubrirla.</p></div>
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/8 px-3.5 py-3 text-sm leading-relaxed text-foreground empty:sr-only">{error}</p>}

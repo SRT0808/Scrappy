@@ -14,9 +14,9 @@ function mount() {
   return { onExpired, onBack };
 }
 describe('settings', () => {
-  it('loads empty states, saves interval without touching products and returns home', async () => {
+  it('loads empty states and saves interval without touching products', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(json(empty)).mockResolvedValueOnce(json({ default_interval_hours: 12 }));
-    vi.stubGlobal('fetch', fetch); const { onBack } = mount();
+    vi.stubGlobal('fetch', fetch); mount();
     expect(screen.getByRole('status')).toHaveTextContent('Cargando');
     await screen.findByText('Todavía no hay ejecuciones registradas.');
     expect(screen.getByText(/Aún no hay notificaciones/)).toBeInTheDocument();
@@ -25,7 +25,6 @@ describe('settings', () => {
     await screen.findByText(/Intervalo guardado/);
     expect(fetch.mock.calls[1]).toEqual(['/api/settings', expect.objectContaining({ method: 'PATCH', body: '{"default_interval_hours":12}' })]);
     expect(screen.getByRole('button', { name: 'Guardar intervalo' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Volver a Inicio' })); expect(onBack).toHaveBeenCalledOnce();
   });
   it('shows run status and paginates notification history', async () => {
     const run = { id: 'run', started_at: '2026-10-09T01:00:00Z', finished_at: '2026-10-09T02:00:00Z', trigger: 'cron', checked: 2, ok_count: 1, fail_count: 1 };

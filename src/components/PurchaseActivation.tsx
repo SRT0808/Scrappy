@@ -75,7 +75,7 @@ export function PurchaseActivation({ id, onActivated, onExpired, onDirtyChange, 
       sessionStorage.removeItem(key); onActivated();
     });
   }
-  return <section aria-label="Activación de alternativas" aria-busy={busy} className="mx-auto my-5 w-full min-w-0 max-w-3xl space-y-4 rounded-xl border border-border bg-card p-4 [overflow-wrap:anywhere] sm:p-6">
+  return <section aria-label="Activación de alternativas" aria-busy={busy} className="my-5 w-full min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 [overflow-wrap:anywhere] sm:p-6">
     <h2 className="text-[17px] font-semibold">Activar necesidades y alternativas</h2>
     <p className="text-sm text-muted-foreground">La conversión conserva productos, cantidades, referencias e historial. Se aplicará solo a esta canasta. La recuperación conserva sus versiones; no vuelve al modo anterior.</p>
     {message && <p role="status" className="text-sm text-muted-foreground empty:sr-only">{message}</p>}

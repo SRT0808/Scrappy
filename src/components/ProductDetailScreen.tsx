@@ -127,7 +127,7 @@ export function ProductDetailScreen({ id, lists, onBack, onDeleted, onExpired, g
 
   if (repairing && p) return <AddProduct lists={[]} repair={{ id, name: p.name || p.domain, currency: p.currency }} onExpired={onExpired} onClose={() => setRepairing(false)} onCloseLabel="Volver al producto" onSaved={() => { setRepairing(false); setRefresh(n => n+1); setNotice('Enlace reparado; historial y metas conservados.'); }} />;
 
-  return <section aria-labelledby="detail-title" aria-busy={loading || busy} className="mx-auto w-full min-w-0 max-w-7xl self-start">
+  return <section aria-labelledby="detail-title" aria-busy={loading || busy} className="w-full min-w-0 self-start">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Button variant="ghost" size="sm" className="-ml-3" onClick={onBack} disabled={busy}><ArrowLeft aria-hidden="true" />Volver a Productos</Button>
       <Button variant="outline" size="sm" disabled={loading || busy} onClick={() => setRefresh(value => value + 1)}><RefreshCw aria-hidden="true" />Actualizar detalle</Button>

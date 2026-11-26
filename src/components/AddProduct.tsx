@@ -182,7 +182,7 @@ export function AddProduct({ lists: initialLists, onClose, onCloseLabel = 'Volve
   }
 
   const locked = busy || waiting;
-  return <section aria-labelledby="add-title" className="mx-auto w-full max-w-2xl self-start">
+  return <section aria-labelledby="add-title" className="w-full min-w-0 self-start">
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <Button variant="ghost" size="sm" className="-ml-3" disabled={busy || pending || (uncertain && !missing)} onClick={onClose}><ArrowLeft aria-hidden="true" />{onCloseLabel}</Button>
     </div>

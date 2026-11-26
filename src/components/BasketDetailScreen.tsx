@@ -56,7 +56,7 @@ export function BasketDetailScreen({ id, historyOnly = false, onBack, onExpired,
   const currency=points[0]?.currency ?? detail?.basket.currency ?? 'PEN';
   const available=products.filter(p => !detail?.basket.lines?.some(l => l.product_id===p.id));
   const Heading = historyOnly ? 'h2' : 'h1';
-  return <section className="mx-auto w-full min-w-0 max-w-7xl" aria-busy={loading || busy}>
+  return <section className="w-full min-w-0" aria-busy={loading || busy}>
     <Button variant="ghost" size="sm" className="-ml-3" disabled={busy} onClick={onBack}>{historyOnly ? 'Volver al resumen' : '← Volver a Canastas'}</Button>
     <Heading className="mt-4 mb-4 break-words text-[28px] leading-tight font-semibold tracking-tight">{historyOnly ? 'Historial de la canasta' : detail?.name ?? 'Detalle de canasta'}</Heading>
     {!historyOnly && detail && children}
