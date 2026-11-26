@@ -96,3 +96,23 @@ class Database:
             path += f"&sent_at=gt.{quote(product['last_success_at'], safe='')}"
         rows = self.request("GET", path)
         return rows[0] if rows else None
+
+    def prior_price_checks(self, product_id, currency, before):
+        page_size = 1000
+        offset = 0
+        rows = []
+        base = (
+            f"price_checks?product_id=eq.{UUID(product_id)}"
+            "&ok=is.true"
+            f"&currency=eq.{quote(currency, safe='')}"
+            "&price=not.is.null"
+            f"&checked_at=lt.{quote(before.isoformat(), safe='')}"
+            "&select=price,checked_at&order=checked_at.asc"
+        )
+        while True:
+            page = self.request("GET", f"{base}&limit={page_size}&offset={offset}") or []
+            rows.extend(page)
+            if len(page) < page_size:
+                break
+            offset += page_size
+        return rows

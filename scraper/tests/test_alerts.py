@@ -5,7 +5,7 @@ from decimal import Decimal
 import unittest
 from unittest.mock import Mock, patch
 
-from scrappy.alerts import goal_event, process_alerts, target_price
+from scrappy.alerts import evaluate_historical_low, goal_event, notification_payload, process_alerts, target_price
 from scrappy.extract import Extraction
 from scrappy.run import review_product
 from scrappy.persistence import Database
@@ -138,6 +138,193 @@ class AlertPersistenceTests(unittest.TestCase):
         self.assertIn("sent_at=gt.", path)
         self.assertIn("order=sent_at.desc&limit=1", path)
         self.assertNotIn("status=eq.sent", path)
+
+    def test_prior_price_checks_filters_and_paginates(self):
+        page1 = [{"price": "100.00", "checked_at": NOW.isoformat()}] * 1000
+        page2 = [{"price": "95.00", "checked_at": NOW.isoformat()}]
+        with patch.object(self.database, "request", side_effect=[page1, page2]) as request:
+            rows = self.database.prior_price_checks(PRODUCT["id"], "PEN", NOW)
+        self.assertEqual(len(rows), 1001)
+        first_path = request.call_args_list[0].args[1]
+        second_path = request.call_args_list[1].args[1]
+        self.assertIn(f"price_checks?product_id=eq.{PRODUCT['id']}", first_path)
+        self.assertIn("ok=is.true", first_path)
+        self.assertIn("currency=eq.PEN", first_path)
+        self.assertIn("price=not.is.null", first_path)
+        self.assertIn("checked_at=lt.", first_path)
+        self.assertIn("limit=1000&offset=0", first_path)
+        self.assertIn("limit=1000&offset=1000", second_path)
+
+
+class HistoricalLowAlertTests(unittest.TestCase):
+    def setUp(self):
+        self.product = {
+            **PRODUCT,
+            "name": "Monitor 4K",
+            "target_type": "historical_low",
+            "target_price": None,
+            "target_percent": None,
+            "learning_days": 14,
+            "reference_price": "120",
+            "alert_state": "armed",
+            "last_alert_price": None,
+            "last_alert_at": None,
+        }
+        self.database = Mock()
+        self.database.has_product_group.return_value = False
+        self.database.last_failure_notification.return_value = None
+        self.database.begin_product_goal_delivery.return_value = "00000000-0000-4000-8000-000000000099"
+        self.notify = Mock(return_value=True)
+
+    def make_checks(self, prices, *, span_days=20, currency="PEN", ok=True):
+        count = len(prices)
+        if count == 0:
+            return []
+        checks = []
+        for idx, price in enumerate(prices):
+            # Spread timestamps from NOW - span_days up to NOW - 1 day
+            offset_days = span_days - (idx * (span_days - 1) / max(count - 1, 1)) if count > 1 else span_days
+            ts = NOW - timedelta(days=offset_days)
+            checks.append({"price": str(price), "checked_at": ts.isoformat(), "currency": currency, "ok": ok})
+        return checks
+
+    def test_learning_phase_blocks_when_under_days_or_checks(self):
+        # 15 checks but only 13d 23h 59m 59s elapsed (< 14d)
+        almost_14d = [
+            {"price": "100.00", "checked_at": (NOW - timedelta(days=14) + timedelta(seconds=1)).isoformat(), "currency": "PEN", "ok": True},
+            *[
+                {"price": "100.00", "checked_at": (NOW - timedelta(days=13 - i * 0.5)).isoformat(), "currency": "PEN", "ok": True}
+                for i in range(14)
+            ],
+        ]
+        stats_days = evaluate_historical_low(self.product, almost_14d, NOW)
+        self.assertFalse(stats_days.mature)
+        self.assertIsNone(stats_days.effective_target)
+        self.assertIsNone(goal_event(self.product, Decimal("50"), historical=stats_days))
+
+        # 30 days elapsed but only 9 valid checks (< 10)
+        nine_checks = self.make_checks(["100"] * 9, span_days=30)
+        stats_count = evaluate_historical_low(self.product, nine_checks, NOW)
+        self.assertFalse(stats_count.mature)
+        self.assertIsNone(stats_count.effective_target)
+        self.assertIsNone(goal_event(self.product, Decimal("50"), historical=stats_count))
+
+        # Invalid/wrong-currency/current checks do not count toward maturity
+        mixed = nine_checks + [
+            {"price": "100", "checked_at": (NOW - timedelta(days=2)).isoformat(), "currency": "USD", "ok": True},
+            {"price": "100", "checked_at": (NOW - timedelta(days=2)).isoformat(), "currency": "PEN", "ok": False},
+            {"price": "100", "checked_at": NOW.isoformat(), "currency": "PEN", "ok": True},
+        ]
+        stats_mixed = evaluate_historical_low(self.product, mixed, NOW)
+        self.assertEqual(stats_mixed.valid_checks, 9)
+        self.assertFalse(stats_mixed.mature)
+
+        # Custom learning_days=7 matures at exactly 7 days with 10 checks
+        seven_day_product = {**self.product, "learning_days": 7}
+        exact_7d = [
+            {"price": "100", "checked_at": (NOW - timedelta(days=7)).isoformat(), "currency": "PEN", "ok": True},
+            *[
+                {"price": "100", "checked_at": (NOW - timedelta(days=6 - i * 0.5)).isoformat(), "currency": "PEN", "ok": True}
+                for i in range(9)
+            ],
+        ]
+        stats_7d = evaluate_historical_low(seven_day_product, exact_7d, NOW)
+        self.assertTrue(stats_7d.mature)
+        self.assertEqual(stats_7d.effective_target, Decimal("95.00"))
+
+    def test_stable_product_blocked_by_five_percent_anti_noise(self):
+        checks = self.make_checks(["100.00"] * 12, span_days=20)
+        stats = evaluate_historical_low(self.product, checks, NOW)
+        self.assertTrue(stats.mature)
+        self.assertEqual(stats.historical_min, Decimal("100.00"))
+        self.assertEqual(stats.historical_median, Decimal("100.00"))
+        self.assertEqual(stats.effective_target, Decimal("95.00"))
+        self.assertIsNone(goal_event(self.product, Decimal("99.00"), historical=stats))
+        self.assertIsNone(goal_event(self.product, Decimal("95.01"), historical=stats))
+        self.assertEqual(goal_event(self.product, Decimal("95.00"), historical=stats), "goal_reached")
+
+    def test_real_drop_matching_or_beating_historical_min_triggers_with_spanish_copy(self):
+        # 10 checks: min=80, median=(100+100)/2=100, anti_noise=95 -> effective_target=80
+        checks = self.make_checks(["80.00", "90.00", "100.00", "100.00", "100.00", "100.00", "100.00", "105.00", "110.00", "115.00"], span_days=20)
+        stats = evaluate_historical_low(self.product, checks, NOW)
+        self.assertTrue(stats.mature)
+        self.assertEqual(stats.historical_min, Decimal("80.00"))
+        self.assertEqual(stats.historical_median, Decimal("100.00"))
+        self.assertEqual(stats.effective_target, Decimal("80.00"))
+
+        self.assertIsNone(goal_event(self.product, Decimal("85.00"), historical=stats))
+        self.assertEqual(goal_event(self.product, Decimal("80.00"), historical=stats), "goal_reached")
+        self.assertEqual(goal_event(self.product, Decimal("78.50"), historical=stats), "goal_reached")
+
+        matched_payload = notification_payload("goal_reached", self.product, Decimal("80.00"), historical=stats)
+        self.assertIn("mínimo histórico", matched_payload["title"].lower())
+        self.assertIn("igualó su mínimo histórico", matched_payload["message"])
+        self.assertIn("S/ 80.00", matched_payload["message"])
+        self.assertIn("S/ 100.00", matched_payload["message"])
+
+        broke_payload = notification_payload("goal_reached", self.product, Decimal("78.50"), historical=stats)
+        self.assertIn("rompió su mínimo histórico", broke_payload["message"])
+        self.assertIn("S/ 78.50", broke_payload["message"])
+        self.assertIn("mínimo previo S/ 80.00", broke_payload["message"])
+        self.assertIn("precio típico S/ 100.00", broke_payload["message"])
+
+    def test_hysteresis_rearm_and_dropped_further(self):
+        checks = self.make_checks(["80.00", "90.00", "100.00", "100.00", "100.00", "100.00", "100.00", "105.00", "110.00", "115.00"], span_days=20)
+        stats = evaluate_historical_low(self.product, checks, NOW)
+        triggered = {**self.product, "alert_state": "triggered", "last_alert_price": "80.00"}
+
+        # Rearm strictly > effective_target * 1.03 = 82.40
+        self.assertIsNone(goal_event(triggered, Decimal("82.40"), historical=stats))
+        self.assertEqual(goal_event(triggered, Decimal("82.4001"), historical=stats), "rearm")
+
+        # Dropped further <= last_alert_price * 0.95 = 76.00 (and <= effective_target)
+        self.assertIsNone(goal_event(triggered, Decimal("76.01"), historical=stats))
+        self.assertEqual(goal_event(triggered, Decimal("76.00"), historical=stats), "dropped_further")
+        self.assertIsNone(goal_event(triggered, Decimal("76.00"), alert_allowed=False, historical=stats))
+
+        drop_payload = notification_payload("dropped_further", triggered, Decimal("76.00"), historical=stats)
+        self.assertIn("Nuevo mínimo histórico", drop_payload["title"])
+        self.assertIn("mínimo histórico", drop_payload["message"])
+        self.assertIn("S/ 76.00", drop_payload["message"])
+        self.assertIn("S/ 80.00", drop_payload["message"])
+        self.assertIn("S/ 100.00", drop_payload["message"])
+
+    def test_process_alerts_fetches_prior_checks_only_for_historical_low(self):
+        # Standard price product makes zero prior_price_checks queries
+        price_product = {**PRODUCT, "target_type": "price", "target_price": "100", "name": "Monitor"}
+        result = ReviewValidation(Extraction(price=Decimal("90"), currency="PEN", confidence=1), True, True)
+        process_alerts(self.database, price_product, result, NOW, notify=self.notify)
+        self.database.prior_price_checks.assert_not_called()
+
+        # Historical low product fetches prior checks and triggers when mature
+        self.notify.reset_mock()
+        self.database.save_alert_state.reset_mock()
+        self.database.prior_price_checks.return_value = self.make_checks(["100.00"] * 12, span_days=20)
+        hist_result = ReviewValidation(Extraction(price=Decimal("94.00"), currency="PEN", confidence=1), True, True)
+        process_alerts(self.database, self.product, hist_result, NOW, notify=self.notify)
+        self.database.prior_price_checks.assert_called_once_with(self.product["id"], "PEN", NOW)
+        self.notify.assert_called_once()
+        self.assertEqual(self.notify.call_args.args[2], "goal_reached")
+        self.assertIn("rompió su mínimo histórico", self.notify.call_args.args[3]["message"])
+        self.database.save_alert_state.assert_called_once()
+
+    def test_confirmed_jump_excludes_first_attempt_from_prior_checks(self):
+        t0 = NOW - timedelta(seconds=3)
+        t1 = NOW
+        timestamps = iter([t0, t1])
+        self.database.prior_price_checks.return_value = self.make_checks(["100.00"] * 12, span_days=20)
+        reading = Extraction(name="Monitor 4K", price=Decimal("40.00"), currency="PEN", confidence=1)
+        review_product(
+            self.database,
+            self.product,
+            {},
+            read=Mock(return_value=reading),
+            now=lambda: next(timestamps),
+            sleep=Mock(),
+            alerts=lambda *args, **kwargs: process_alerts(*args, **kwargs, notify=self.notify),
+        )
+        self.database.prior_price_checks.assert_called_once_with(self.product["id"], "PEN", t0)
+        self.assertEqual([call.args[2] for call in self.notify.call_args_list], ["suspicious_change", "goal_reached"])
 
 
 if __name__ == "__main__":

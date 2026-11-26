@@ -73,8 +73,10 @@ def review_product(database, product, recipe, *, read=read_product, now=utcnow, 
     )
     checks = [check_row(item, timestamp, result) for item, timestamp in attempts]
     database.save_review(product, attempts[-1][1], result, checks)
-    alerts(database, product, result, attempts[-1][1],
-           suspicious_price=attempts[0][0].price if len(attempts) > 1 else None)
+    alert_kwargs = {"suspicious_price": attempts[0][0].price if len(attempts) > 1 else None}
+    if len(attempts) > 1:
+        alert_kwargs["prior_before"] = attempts[0][1]
+    alerts(database, product, result, attempts[-1][1], **alert_kwargs)
     return result
 
 

@@ -53,3 +53,25 @@ class GroupTests(unittest.TestCase):
   process_alerts(self.db,product,result,NOW,notify=Mock(return_value=False))
   self.db.save_alert_state.assert_not_called()
   self.db.finish_product_goal_delivery.assert_called_once_with(EVENT['id'],'token')
+ def test_historical_low_group_notifications_use_spanish_copy(self):
+  hist_event={**EVENT,'snapshot':{**EVENT['snapshot'],'target_type':'historical_low','target':'38.00','price':'35.00',
+   'historical_min':'38.00','historical_median':'45.00'}}
+  self.db.claim_product_group_events.return_value=[hist_event]
+  notify=Mock(return_value=True);process_product_groups(self.db,NOW,notify=notify)
+  payload=notify.call_args.args[3]
+  self.assertIn('Mínimo histórico: Limpiador',payload['title'])
+  self.assertIn('rompió su mínimo histórico',payload['message'])
+  self.assertIn('S/ 35.00',payload['message'])
+  self.assertIn('mínimo previo S/ 38.00',payload['message'])
+  self.assertIn('precio típico S/ 45.00',payload['message'])
+
+  nested_drop={**EVENT,'kind':'dropped_further','snapshot':{**EVENT['snapshot'],'target_type':'historical_low','target':'38.00','price':'32.00',
+   'historical':{'historical_min':'35.00','historical_median':'45.00'}}}
+  self.db.claim_product_group_events.return_value=[nested_drop]
+  notify=Mock(return_value=True);process_product_groups(self.db,NOW,notify=notify)
+  payload=notify.call_args.args[3]
+  self.assertIn('Nuevo mínimo histórico: Limpiador',payload['title'])
+  self.assertIn('mínimo histórico',payload['message'])
+  self.assertIn('S/ 32.00',payload['message'])
+  self.assertIn('mínimo previo S/ 35.00',payload['message'])
+  self.assertIn('precio típico S/ 45.00',payload['message'])
