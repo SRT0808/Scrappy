@@ -41,7 +41,6 @@ describe('lists screen', () => {
     await screen.findByRole('heading', { name: first.name });
     expect(screen.getByRole('button', { hidden: true, name: 'Subir Tecnología' })).toBeDisabled();
     expect(screen.getByRole('button', { hidden: true, name: 'Bajar Tecnología' })).toBeDisabled();
-    await user.click(screen.getByText('Crear otra canasta'));
     await user.type(screen.getByLabelText('Nombre de la nueva canasta'), ' Hogar ');
     await user.click(screen.getByRole('button', { hidden: true, name: 'Crear canasta' }));
     await screen.findByRole('heading', { name: 'Hogar' });
